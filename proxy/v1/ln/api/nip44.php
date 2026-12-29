@@ -69,9 +69,12 @@ function nip44_pad($plaintext) {
 
 function nip44_unpad($padded) {
     if (strlen($padded) < 2) throw new Exception("nip44: invalid padding");
-    $len = unpack("n", substr($padded, 0, 2))[1];
-    $unpadded = substr($padded, 2, $len);
-    if ($len < 1 || strlen($unpadded) !== $len || strlen($padded) !== 2 + nip44_calc_padded_len($len)) {
+    $short = unpack("n", substr($padded, 0, 2))[1];
+    $prefix = $short ? 2 : 6;
+    if (strlen($padded) < $prefix) throw new Exception("nip44: invalid padding");
+    $len = $short ?: unpack("N", substr($padded, 2, 4))[1];
+    $unpadded = substr($padded, $prefix, $len);
+    if ((!$short && $len < 65536) || strlen($unpadded) !== $len || strlen($padded) !== $prefix + nip44_calc_padded_len($len)) {
         throw new Exception("nip44: invalid padding");
     }
     return $unpadded;

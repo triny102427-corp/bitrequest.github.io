@@ -220,20 +220,6 @@ function spark_hasher_add_map(&$state, $map) {
 	}
 }
 
-/**
- * Build the signing payload for store_preimage_share.
- * Returns raw tagged data (pre-SHA256) — openssl_sign does its own SHA256.
- */
-function spark_signing_payload($payment_hash, $encrypted_shares_map, $threshold, $invoice) {
-	$th = spark_hasher_tag(["spark", "store_preimage_share", "signing payload"]);
-	$state = $th . $th;
-	spark_hasher_add($state, $payment_hash);
-	spark_hasher_add_map($state, $encrypted_shares_map);
-	spark_hasher_add_uint32($state, $threshold);
-	spark_hasher_add($state, $invoice);
-	return $state;
-}
-
 // ==========================================================
 // gRPC-WEB TRANSPORT
 // ==========================================================
