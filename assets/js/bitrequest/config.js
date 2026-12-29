@@ -1168,7 +1168,7 @@ glob_config = {
                 "blockexplorers": {
                     "icon": "eye",
                     "selected": "nanexplorer.com",
-                    "options": ["nanexplorer.com", "blocklattice.io", "spynano.org"]
+                    "options": ["nanexplorer.com", "blocklattice.io"]
                 },
                 "apis": {
                     "icon": "sphere",
@@ -2222,13 +2222,6 @@ glob_config = {
             "url": "https://blocklattice.io/",
             "prefix": "",
             "tx_prefix": "block/",
-            "address_prefix": "account/"
-        },
-        {
-            "name": "spynano.org",
-            "url": "https://spynano.org/",
-            "prefix": "",
-            "tx_prefix": "hash/",
             "address_prefix": "account/"
         },
         {
