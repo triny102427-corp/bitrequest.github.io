@@ -26,7 +26,7 @@ if ($pid && file_exists($path) || $pid === "offline") {
         default:
             $type_txt = "incoming";
     }
-    $sats = isset($_GET["a"]) ? intval($_GET["a"]) : 0;
+    $msats = isset($_GET["a"]) ? intval($_GET["a"]) : 0;
     
     // Set up payment title and callback URL parameters
     $title = isset($_GET["m"]) ? $_GET["m"] : "bitrequest " . $pid;
@@ -49,11 +49,11 @@ if ($pid && file_exists($path) || $pid === "offline") {
         }
         
         // Set up LNURL object with payment parameters
-        $maxsend = $sats == 0 ? 100000000000 : $sats;
+        $maxsend = $msats == 0 ? 100000000000 : $msats;
         $lnurl_obj = [
             "tag" => "payRequest",
             "callback" => $callback,
-            "minSendable" => $sats,
+            "minSendable" => $msats,
             "maxSendable" => $maxsend,
             "metadata" => json_encode($meta_arr)
         ];

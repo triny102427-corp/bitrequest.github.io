@@ -84,146 +84,174 @@ The proxy refuses to cache keys that can spend (LND, core-lightning, LNbits, NWC
 
 ## Lightning API:
 
+**Endpoint:** {API proxy}/proxy/v1/ln/api/
+
+**Method:** POST, form-encoded (`application/x-www-form-urlencoded`). JSON request bodies are not read. All responses are JSON.
+
+```bash
+curl {API proxy}/proxy/v1/ln/api/ \
+  -d fn=ln-create-invoice -d imp=lnd -d amount=10000 \
+  -d memo=Coffee -d id=abc123 -d expiry=3600 -d x-api={$api-key}
+```
+
 Available endpoints:
+* put
 * ln-create-invoice
 * ln-invoice-status
 * ln-request-status
 * ln-invoice-decode
 * ln-list-invoices
 
-**Endpoint:** {API proxy}/proxy/v1/ln/api/
+### Common parameters:
 
-imp {$implementation} : "lnd" / "core-lightning" / "lnbits" / "spark" / "nwc"
+| Field | Description |
+|---|---|
+| `fn` | Endpoint name |
+| `imp` | "lnd" / "core-lightning" / "lnbits" / "spark" / "nwc". Not needed for `put` and `ln-request-status` |
+| `id` | Payment id, chosen by you. Allowed characters: `a-z A-Z 0-9 _ -` |
+| `x-api` | Required if an API key is set in config.php. The key itself, or the first 10 characters of its SHA-256 hash |
+
+### Amounts:
+
+All amounts, in requests and responses, are in **millisatoshis** (1 sat = 1000).
+
+LNbits and Spark only support whole satoshis: the remainder is dropped (10999 becomes 10 sats).
+
+### Tracking an invoice:
+
+`ln-invoice-status` only answers for invoices that are bound to a payment id:
+
+1. `put` to register the payment id.
+2. `ln-create-invoice` with the same `id` and `b11=true`.
+3. `ln-invoice-status` with that `id` and the returned `hash` (Spark: `request_id`).
+
+Creating an invoice without these steps works, but its status can't be queried through the proxy.
+
+### put:
+
+| Field | Required | Description |
+|---|---|---|
+| `pl[status]` | yes | Payment id |
+| `rqtype` | no | "local" / "checkout" / "outgoing" / "incoming" |
+
+Response:
+
+```jsonc
+{
+  "creds": false,
+  "cred_error": null,
+  "stat": true, // payment id registered
+  "content": { "pid": "abc123", "rqtype": "checkout", "proxy": "app.bitrequest.io", "status": "waiting", "version": "0.057" },
+  "version": "0.057"
+}
+```
 
 ### ln-create-invoice:
 
-POST  
-
-Payload:
-
-```json
-{
-  "fn": "ln-create-invoice",
-  "imp": "{$implementation}",
-  "amount": "{$amount}",
-  "memo": "{$memo}",
-  "id": "{$unique id}", // required for core-lightning label
-  "expiry": "{$expiry}", // in seconds
-  "x-api": "{$api-key}" // optional
-}
-```
+| Field | Required | Description |
+|---|---|---|
+| `imp` | yes | Implementation |
+| `amount` | yes | Millisatoshis |
+| `id` | core-lightning, tracking | Used as the core-lightning label, so it must be unique there |
+| `memo` | no | Invoice description. " (LNURL)" is appended when the host comes from config.php |
+| `expiry` | no | Seconds, default 60. Spark ignores it and uses 3000 |
+| `b11` | no | "true": store the invoice under `id` for tracking. Sets `rqtype` to "outgoing" |
 
 Response:
 
-```json
+```jsonc
 {
-  "bolt11": "lnbcrt100n1p3r3zvnpp59xxgzarekeh0dg0qa5hu4ap4xlpjl3jd7v4yhx6cqq5668vv8c8qdp8w3jhxapqd9h8vmmfvdjjqctsdyszsnzw24fyc2gcqzpgxqz95sp5cq3lu0kgawn2djhfa7rq34v539t5lnslnyrsdt7zpxqa4z2zx0kq9qyyssqs6akvn2wsx6wjratycg0wmwqhtmgl0cqw4m0xqhj7cgy4uxk6alsln578y8x66utkch7vkav0kz2zc6yx4pygre27h2vtzrat803pqcqj8wzxp",
+  "bolt11": "lnbc100n1...",
   "hash": "298c817479b66ef6a1e0ed2fcaf43537c32fc64df32a4b9b580029ad1d8c3e0e",
-  "invoice": "$decoded bolt11",
+  "invoice": {}, // raw node response, preimage removed
   "proxy": "app.bitrequest.io",
+  "type": "lnurl", // where the host came from
+  "error": null,
+  "tor": false,
   "request_id": "019c7179-2125-..." // Spark only
-}
-```
-
-### ln-request-status:
-
-POST  
-
-Payload:
-
-```json
-{
-  "fn": "ln-request-status",
-  "id": "{$payment-id}",
-  "x-api": "{$api-key}" // optional
-}
-```
-
-Response:
-
-```json
-{
-    "pid": "{$payment-id}",
-    "status": "waiting" | "pending" | "paid" | "canceled",
-    "rqtype": "local" | "checkout" | "outgoing" | "incoming",
-    "proxy": "app.bitrequest.io",
-    "version": "0.056"
 }
 ```
 
 ### ln-invoice-status:
 
-POST  
-
-Payload:
-
-```json
-{
-  "fn": "ln-invoice-status",
-  "imp": "{$implementation}",
-  "hash": "{$payment-hash}",
-  "x-api": "{$api-key}" // optional
-}
-```
+| Field | Required | Description |
+|---|---|---|
+| `imp` | yes | Implementation |
+| `id` | yes | Payment id the invoice was created with |
+| `hash` | yes | Payment hash (Spark: `request_id`) |
+| `type` | no | Echoed back as `rqtype` |
+| `callback` | no | "yes": call `callback_url` on paid or canceled. Requires `type` |
 
 Response:
 
-```json
+```jsonc
 {
-    "status": "pending" | "paid" | "canceled",
-    "bolt11": "lnbc3u1p3rvxtvpp5ff3a7s2ltau6y23zm3l7xchk95k98wx0ey5l3jyd5ddzz9u97msqhp5a5y3dq8ac8zusau6wwlm927da6cqvxzzqr70rjtvzqf3q2dhwuxscqpjxqyjw5qrzjqftzw4d5r9nsau4nkakrxxdvkm0xgl6yxwuk4lp9yykz5kql0j5vzzkcgvqq8tgqqqqqqqqqqqqqphgq9qsp52kfc2x26ngwp55g0atdv626d2gqaelww6zm7gsv69nnevucy5shq9qy9qsqqeryqqec8gdlfnmvqcs4swwupw0wv2vzhgdzaew9hmgs3z50gfrr3r6lrkfyrxc2gv92sz7cg8hau40s3n5qwdc6a4s2l4fnh7fv2wgqc3zcsn",
-    "hash": "4a63df415f5f79a22a22dc7fe362f62d2c53b8cfc929f8c88da35a211785f6e0",
-    "amount": "300000",
-    "amount_paid": "300000",
-    "timestamp": "1647712620000",
-    "txtime": "1647712620000",
-    "conf": "1",
-    "proxy": "app.bitrequest.io",
-    "version": "0.056",
-    "request_id": "019c7179-2125-...", // Spark only
-    "transfer_id": "019c7179-7892-..." // Spark only (sparkscan.io tx link)
+  "pid": "abc123",
+  "rqtype": "checkout", // false if type is not sent
+  "proxy": "app.bitrequest.io",
+  "status": "paid", // "pending" | "paid" | "canceled" | "accepted" (LND) | "unknown"
+  "bolt11": "lnbc3u1...",
+  "hash": "4a63df415f5f79a22a22dc7fe362f62d2c53b8cfc929f8c88da35a211785f6e0",
+  "amount": 300000,
+  "amount_paid": 300000, // null until paid
+  "timestamp": 1647712620000, // milliseconds
+  "txtime": 1647712620000,
+  "conf": 1,
+  "request_id": "019c7179-2125-...", // Spark only
+  "transfer_id": "019c7179-7892-..." // Spark only (sparkscan.io tx link)
 }
 ```
+
+### ln-request-status:
+
+Returns the stored record for a payment id. It does not query the node.
+
+| Field | Required | Description |
+|---|---|---|
+| `id` | yes | Payment id |
+
+Response: `{"status": "not found"}` for unknown ids. After `put`:
+
+```json
+{
+  "pid": "abc123",
+  "rqtype": "checkout",
+  "proxy": "app.bitrequest.io",
+  "status": "waiting",
+  "version": "0.057"
+}
+```
+
+Once an invoice is stored, the record has `status` "pending" plus `bolt11`, `hash`, `amount`, `timestamp` and `expiry`.
 
 ### ln-invoice-decode:
 
-POST  
+| Field | Required | Description |
+|---|---|---|
+| `imp` | yes | Implementation |
+| `hash` | yes | Payment hash (Spark: `request_id`) |
 
-Payload:
-
-```json
-{
-  "fn": "ln-invoice-decode",
-  "imp": "{$implementation}",
-  "hash": "{$payment-hash}",
-  "x-api": "{$api-key}" // optional
-}
-```
-
-Response:
-
-```json
-{
-    "decoded bolt11 invoice"
-}
-```
+Response: the node's invoice object, preimage removed. The format differs per implementation.
 
 ### ln-list-invoices:
 
-POST  
+| Field | Required | Description |
+|---|---|---|
+| `imp` | yes | Implementation |
 
-Payload:
+Response: the node's own response plus connection info. The format differs per implementation (LNbits returns wallet info, Spark only the connection state).
 
-```json
+```jsonc
 {
-  "fn": "ln-list-invoices",
-  "imp": "{$implementation}",
-  "x-api": "{$api-key}" // optional
+  "invoices": [],
+  "mdat": { "connected": true, "type": "lnurl" }
 }
 ```
 
-Response:
+### Errors:
 
 ```json
-[{bolt11 invoices}]
+{ "error": { "message": "Wrong API key for lightning Proxy", "code": 2 } }
 ```
+
+`code` is 2 for a wrong or missing API key and null for most other errors. Node errors on invoice creation can also arrive as a string in `error`.

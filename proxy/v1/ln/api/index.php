@@ -27,7 +27,7 @@ $setup = $lightning_setup;
 $api_key = $setup["apikey"];
 $key_hash = substr(hash("sha256", $api_key), 0, 10);
 $provided_api_key = is_string($pdat["x-api"] ?? null) ? $pdat["x-api"] : false;
-$post_api_key = (is_string($provided_api_key) && strlen($provided_api_key) == 10) ? $provided_api_key : substr(hash("sha256", (string) $provided_api_key), 0, 10);
+$post_api_key = (is_string($provided_api_key) && strlen($provided_api_key) == 10 && $provided_api_key !== $api_key) ? $provided_api_key : substr(hash("sha256", (string) $provided_api_key), 0, 10);
 
 // Error messages
 $key_error = "API key required for " . $server_path;
@@ -464,7 +464,7 @@ if (in_array($imp, ["lnd", "lnbits", "core-lightning", "nwc", "spark"])) {
 				if ($result) {
 					$inv_error = $result["error"] ?? false;
 					if ($inv_error) {
-						echo json_encode(["status" => "ERROR", "reason" => $inv_error]);
+						echo json_encode(["status" => "ERROR", "reason" => is_array($inv_error) ? $inv_error["message"] : $inv_error]);
 						return;
 					}
 					
@@ -633,14 +633,18 @@ if (in_array($imp, ["lnd", "lnbits", "core-lightning", "nwc", "spark"])) {
 		}
 		
 		if ($imp === "nwc") {
-			if ($pingtest) {
-				$getinfo = nwc_get_info($key);
-				if ($getinfo) {
-					$info = json_encode($getinfo);
-					return invoice_uniform($imp, $info, $type);
+			try {
+				if ($pingtest) {
+					$getinfo = nwc_get_info($key);
+					if ($getinfo) {
+						$info = json_encode($getinfo);
+						return invoice_uniform($imp, $info, $type);
+					}
 				}
+				$result = nwc_create_invoice($key, (int)$amount, $memo, (int)$expiry);
+			} catch (Exception $e) {
+				return r_err("NWC: " . $e->getMessage(), null);
 			}
-			$result = nwc_create_invoice($key, (int)$amount, $memo, (int)$expiry);
 			if (isset($result["error"])) {
 				return r_err("NWC: " . $result["error"], null);
 			}
@@ -900,7 +904,11 @@ if (in_array($imp, ["lnd", "lnbits", "core-lightning", "nwc", "spark"])) {
 		
 		if ($imp === "nwc") {
 			// Spark uses request_id for lookups (passed via hash parameter)
-			$result = nwc_lookup_invoice($key, $hash);
+			try {
+				$result = nwc_lookup_invoice($key, $hash);
+			} catch (Exception $e) {
+				$result = ["error" => $e->getMessage()];
+			}
 			$is_valid = !isset($result["error"]) && strtolower((string) ($result["payment_hash"] ?? "")) === strtolower((string) $hash);
 			return process_invoice_lookup($imp, $result, $is_valid, $pid, $type, $expiry, $status);
 		}
@@ -964,9 +972,9 @@ if (in_array($imp, ["lnd", "lnbits", "core-lightning", "nwc", "spark"])) {
 	
 	// Extract and normalize LND invoice status information
 	function get_lnd_status($dat, $base_result) {
-		$status = $dat["state"];
+		$status = $dat["state"] ?? (!empty($dat["settled_at"]) ? "settled" : (!empty($dat["expires_at"]) && $dat["expires_at"] < time() ? "expired" : "pending"));
 		$br_state = "unknown";
-		if ($status === "SETTLED") $br_state = "paid";
+		if ($status === "settled") $br_state = "paid";
 		if ($status === "OPEN") $br_state = "pending";
 		if ($status === "CANCELED") $br_state = "canceled";
 		if ($status === "ACCEPTED") $br_state = "accepted";
