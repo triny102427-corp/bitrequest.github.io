@@ -1033,8 +1033,8 @@ if (in_array($imp, ["lnd", "lnbits", "core-lightning", "nwc", "spark"])) {
 		$inv_txtime = isset($details["time"]) ? get_timestamp($details["time"]) : 0;
 		$expired = ((time() - $inv_txtime) > $expiry);
 		$br_state = "unknown";
-		if ($details["pending"] == true) $br_state = "pending";
-		if ($expired == true) $br_state = "canceled";
+		if (($details["status"] ?? "") === "pending" || !empty($details["pending"])) $br_state = "pending";
+		if ($expired == true || ($details["status"] ?? "") === "failed") $br_state = "canceled";
 		if ($dat["paid"] == true) $br_state = "paid";
 		
 		// LNbits has a simpler structure than other implementations
