@@ -67,6 +67,8 @@ $lightning_setup = array(
 		"routes" => []
 	),
 	"apikey" => "",
+	"mcp" => "no",
+	"mcp_key" => "",
 	"callback_url" => "",
 	"local_tracking" => "no",
 	"remote_tracking" => "no",
